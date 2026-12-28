@@ -5,7 +5,7 @@ namespace App\Http\Requests;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
-class UploadProductCategoryImageRequest extends FormRequest
+class UploadProductImageRequest extends FormRequest
 {
     /**
      * Determine if the user is authorized to make this request.
@@ -23,7 +23,7 @@ class UploadProductCategoryImageRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'image' => 'required|image|max:2048'
+            'image' => 'required|image|mimes:jpg,jpeg,png,webp|max:2048',
         ];
     }
 }
