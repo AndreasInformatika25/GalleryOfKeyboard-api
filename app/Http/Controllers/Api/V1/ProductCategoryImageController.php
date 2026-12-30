@@ -24,12 +24,13 @@ class ProductCategoryImageController extends Controller
             );
         }
 
-        if($category->image) {
-            Storage::disk('public')->delete($category->image);
-        }
-
+        $oldImage = $category->image;
         $path = $request->file('image')->store('product_categories', 'public');
         $category->update(['image' => $path]);
+
+        if ($oldImage) {
+            Storage::disk('public')->delete($oldImage);
+        }
 
         return ApiResponse::success(
             new ProductCategoryResource($category),

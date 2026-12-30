@@ -115,7 +115,7 @@ class ProductCategoryController extends Controller
             Storage::disk('public')->delete($image);
         }
 
-        return ApiResponse::success(null, 'Product categories list');
+        return ApiResponse::success(null, 'Product category deleted successfully');
     }
 
     public function options(GetProductCategoriesRequest $request)
