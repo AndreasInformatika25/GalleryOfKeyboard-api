@@ -101,6 +101,13 @@ class CustomerController extends Controller
             );
         }
 
+        if ($customer->user_id) {
+            return ApiResponse::error(
+                message: 'Customer with a login account cannot be deleted',
+                status: Response::HTTP_CONFLICT
+            );
+        }
+
         if ($customer->transactions()->exists()) {
             return ApiResponse::error(
                 message: 'Customer cannot be deleted because they have transactions',
