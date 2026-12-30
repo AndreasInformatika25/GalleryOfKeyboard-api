@@ -27,4 +27,9 @@ class Customer extends Model
     {
         return $this->hasMany(Transaction::class, 'customer_id');
     }
+
+    public function user(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
 }

@@ -25,6 +25,8 @@ class GetCustomersRequest extends FormRequest
         return [
             'search' => 'nullable|string',
             'limit' => 'nullable|integer|min:1|max:100',
+            'sort_by' => 'nullable|in:name,created_at',
+            'sort_order' => 'nullable|in:asc,desc',
         ];
     }
 }

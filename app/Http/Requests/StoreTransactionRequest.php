@@ -23,7 +23,9 @@ class StoreTransactionRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'customer_id' => ['required', 'integer', 'exists:customers,id'],
+            'address_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('addresses', 'id')->where('user_id', $this->user()->id)],
+            'courier' => ['required', \Illuminate\Validation\Rule::in(array_keys(config('shop.couriers')))],
+            'payment_method' => ['required', \Illuminate\Validation\Rule::in(array_keys(config('shop.payment_methods')))],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer', 'exists:products,id', 'distinct'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],

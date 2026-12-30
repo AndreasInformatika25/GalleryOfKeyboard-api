@@ -14,6 +14,7 @@ class Transaction extends Model
         'subtotal',
         'tax',
         'total',
+        'status', 'payment_method', 'courier', 'shipping_cost', 'shipping_address', 'paid_at',
     ];
 
     protected function casts(): array
@@ -22,6 +23,8 @@ class Transaction extends Model
             'subtotal' => 'decimal:2',
             'tax' => 'decimal:2',
             'total' => 'decimal:2',
+            'shipping_cost' => 'decimal:2',
+            'paid_at' => 'datetime',
         ];
     }
 

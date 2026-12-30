@@ -12,6 +12,7 @@ use App\Http\Resources\ProductResource;
 use App\Models\Product;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\Response;
+use App\Http\Requests\UpdateStockRequest;
 
 class ProductController extends Controller
 {
@@ -22,10 +23,11 @@ class ProductController extends Controller
     {
         $products = Product::with('category')
             ->search($request->search)
-            ->when($request->product_category_id, function ($query, $categoryId) {
-                $query->where('product_category_id', $categoryId);
-            })
-            ->latest()
+            ->when($request->product_category_id, fn ($q, $id) => $q->where('product_category_id', $id))
+            ->when($request->filled('min_price'), fn ($q) => $q->where('price', '>=', $request->min_price))
+            ->when($request->filled('max_price'), fn ($q) => $q->where('price', '<=', $request->max_price))
+            ->when($request->boolean('low_stock'), fn ($q) => $q->where('stock', '<=', 5))
+            ->orderBy($request->sort_by ?? 'created_at', $request->sort_order ?? 'desc')
             ->paginate($request->limit ?? 10);
 
         return ApiResponse::success(
@@ -137,5 +139,19 @@ class ProductController extends Controller
             ProductResource::collection($products),
             'Products list'
         );
+    }
+
+    public function updateStock(UpdateStockRequest $request, string $id)
+    {
+        $product = Product::find($id);
+
+        if (!$product) {
+            return ApiResponse::error(message: 'Product not found', status: Response::HTTP_NOT_FOUND);
+        }
+
+        $product->update($request->validated());
+        $product->load('category');
+
+        return ApiResponse::success(new ProductResource($product), 'Stock updated successfully');
     }
 }

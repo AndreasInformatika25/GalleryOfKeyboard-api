@@ -20,8 +20,9 @@ class CustomerController extends Controller
      */
     public function index(GetCustomersRequest $request)
     {
-        $customers = Customer::search($request->search)
-            ->latest()
+        $customers = Customer::with('user')
+            ->search($request->search)
+            ->orderBy($request->sort_by ?? 'created_at', $request->sort_order ?? 'desc')
             ->paginate($request->limit ?? 10);
 
         return ApiResponse::success(
@@ -49,7 +50,7 @@ class CustomerController extends Controller
      */
     public function show(string $id)
     {
-        $customer = Customer::find($id);
+        $customer = Customer::with('user')->find($id);
 
         if (!$customer) {
             return ApiResponse::error(

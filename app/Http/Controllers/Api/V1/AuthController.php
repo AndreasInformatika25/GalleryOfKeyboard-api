@@ -10,6 +10,8 @@ use Illuminate\Http\Request;
 use App\Models\User;
 use Symfony\Component\HttpFoundation\Response;
 use Illuminate\Support\Facades\Hash;
+use App\Http\Requests\RegisterRequest;
+use Illuminate\Support\Facades\DB;
 
 class AuthController extends Controller
 {
@@ -52,6 +54,36 @@ class AuthController extends Controller
         return ApiResponse::success(
             null,
             'Logout successful'
+        );
+    }
+
+    public function register(RegisterRequest $request)
+    {
+        $data = $request->validated();
+
+        $user = DB::transaction(function () use ($data) {
+            $user = User::create([
+                'name' => $data['name'],
+                'email' => $data['email'],
+                'password' => $data['password'], // otomatis di-hash
+                'role' => 'customer',
+            ]);
+
+            $user->customer()->create([
+                'name' => $data['name'],
+                'phone' => $data['phone'],
+            ]);
+
+            return $user;
+        });
+
+        return ApiResponse::success(
+            [
+                'token' => $user->createToken('auth_token')->plainTextToken,
+                'user' => new UserResource($user),
+            ],
+            'Register successful',
+            Response::HTTP_CREATED
         );
     }
 }

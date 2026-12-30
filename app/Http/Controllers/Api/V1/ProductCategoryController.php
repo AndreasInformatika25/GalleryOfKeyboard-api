@@ -22,7 +22,7 @@ class ProductCategoryController extends Controller
     public function index(GetProductCategoriesRequest $request)
     {
         $categories = ProductCategory::search($request->search)
-        ->latest()
+        ->orderBy($request->sort_by ?? 'created_at', $request->sort_order ?? 'desc')
         ->paginate($request->limit ?? 10);
 
         return ApiResponse::success(
@@ -127,7 +127,7 @@ class ProductCategoryController extends Controller
 
         return ApiResponse::success(
             ProductCategoryResource::collection($categories),
-            'Product category deleted successfuly'
+            'Product categories list'
         );
     }
 }

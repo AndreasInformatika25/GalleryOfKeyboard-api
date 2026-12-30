@@ -25,6 +25,12 @@ class TransactionResource extends JsonResource
             'items' => TransactionItemResource::collection($this->whenLoaded('items')),
             'created_at' => $this->whenHas('created_at'),
             'updated_at' => $this->whenHas('updated_at'),
+            'status' => $this->status,
+            'payment_method' => $this->payment_method,
+            'courier' => $this->courier,
+            'shipping_cost' => (float) $this->shipping_cost,
+            'shipping_address' => $this->shipping_address,
+            'paid_at' => $this->paid_at,
         ];
     }
 }

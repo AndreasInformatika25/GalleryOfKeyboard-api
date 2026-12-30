@@ -16,7 +16,12 @@ class UserSeeder extends Seeder
     {
         User::updateOrCreate(
             ['email' => 'admin@admin.com'],
-            ['name' => 'Admin', 'password' => Hash::make('password')]
+            ['name' => 'Admin', 'password' => Hash::make('password'), 'role' => 'admin']
+        );
+
+        User::updateOrCreate(
+            ['email' => 'pekerja@toko.com'],
+            ['name' => 'Pekerja', 'password' => Hash::make('password'), 'role' => 'pekerja']
         );
     }
 }

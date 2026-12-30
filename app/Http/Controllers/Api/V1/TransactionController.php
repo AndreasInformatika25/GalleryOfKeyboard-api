@@ -10,195 +10,177 @@ use App\Http\Resources\PaginatedResource;
 use App\Http\Resources\TransactionResource;
 use App\Models\Product;
 use App\Models\Transaction;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
-use Throwable;
 
 class TransactionController extends Controller
 {
-    private const TAX_RATE = 0.10; // Adjust to your business tax rate (e.g. 0.00 for no tax)
+    private const TAX_RATE = 0.10;
+    private const RELATIONS = ['customer', 'items.product.category'];
 
-    /**
-     * Display a listing of the resource.
-     */
     public function index(GetTransactionsRequest $request)
     {
-        try {
-            $transactions = Transaction::with(['customer', 'items.product'])
-                ->search($request->search)
-                ->when($request->customer_id, function ($query, $customerId) {
-                    $query->where('customer_id', $customerId);
-                })
-                ->latest()
-                ->paginate($request->limit ?? 10);
+        $transactions = $this->visibleTo($request)
+            ->with(self::RELATIONS)
+            ->search($request->search)
+            ->when($request->customer_id, fn ($q, $id) => $q->where('customer_id', $id))
+            ->when($request->status, fn ($q, $status) => $q->where('status', $status))
+            ->orderBy($request->sort_by ?? 'created_at', $request->sort_order ?? 'desc')
+            ->paginate($request->limit ?? 10);
 
-            return ApiResponse::success(
-                new PaginatedResource($transactions, TransactionResource::class),
-                'Transactions list'
-            );
-        } catch (Throwable $e) {
-            Log::error('Failed to fetch transactions', [
-                'error' => $e->getMessage(),
-            ]);
-
-            return ApiResponse::error(
-                message: 'Failed to retrieve transactions',
-                status: Response::HTTP_INTERNAL_SERVER_ERROR
-            );
-        }
+        return ApiResponse::success(
+            new PaginatedResource($transactions, TransactionResource::class),
+            'Transactions list'
+        );
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
+    public function show(Request $request, string $id)
+    {
+        $transaction = $this->visibleTo($request)->with(self::RELATIONS)->find($id);
+
+        return $transaction ? $this->respond($transaction, 'Transaction details') : $this->notFound();
+    }
+
     public function store(StoreTransactionRequest $request)
     {
-        DB::beginTransaction();
+        $data = $request->validated();
+        $user = $request->user();
+        $address = $user->addresses()->findOrFail($data['address_id']);
+        $shippingCost = config("shop.couriers.{$data['courier']}.cost");
 
-        try {
-            $data = $request->validated();
+        $transaction = DB::transaction(function () use ($data, $user, $address, $shippingCost) {
+            $products = Product::whereIn('id', array_column($data['items'], 'product_id'))
+                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
 
-            $productIds = collect($data['items'])
-                ->pluck('product_id')
-                ->sort()
-                ->values();
-
-            $products = Product::whereIn('id', $productIds)
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get()
-                ->keyBy('id');
-
-            $stockErrors = [];
-            $itemsData = [];
+            $items = [];
             $subtotal = 0;
 
             foreach ($data['items'] as $index => $item) {
                 $product = $products->get($item['product_id']);
 
-                if (!$product) {
-                    $stockErrors["items.{$index}.product_id"][] = 'Product not found.';
-                    continue;
+                if (!$product || $product->stock < $item['quantity']) {
+                    throw ValidationException::withMessages([
+                        "items.{$index}.quantity" => 'Insufficient product stock.',
+                    ]);
                 }
 
-                if ($product->stock < $item['quantity']) {
-                    $stockErrors["items.{$index}.quantity"][] =
-                        "Insufficient stock for {$product->name}. Available: {$product->stock}, requested: {$item['quantity']}.";
-                    continue;
-                }
-
-                $price = (float) (string) $product->price;
-                $itemSubtotal = round($price * $item['quantity'], 2);
-                $subtotal += $itemSubtotal;
-
-                $itemsData[] = [
-                    'product' => $product,
-                    'product_id' => $product->id,
-                    'price' => $price,
-                    'quantity' => $item['quantity'],
-                    'subtotal' => $itemSubtotal,
-                ];
+                $lineTotal = round((float) $product->price * $item['quantity'], 2);
+                $subtotal += $lineTotal;
+                $items[] = [...$item, 'price' => $product->price, 'subtotal' => $lineTotal];
+                $product->decrement('stock', $item['quantity']);
             }
 
-            if (!empty($stockErrors)) {
-                DB::rollBack();
-
-                return ApiResponse::error(
-                    message: 'Insufficient product stock',
-                    status: Response::HTTP_UNPROCESSABLE_ENTITY,
-                    errors: $stockErrors
-                );
-            }
-
-            $subtotal = round($subtotal, 2);
             $tax = round($subtotal * self::TAX_RATE, 2);
-            $total = round($subtotal + $tax, 2);
 
             $transaction = Transaction::create([
-                'code' => $this->generateCode(),
-                'customer_id' => $data['customer_id'],
+                'code' => 'TRX-' . now()->format('Ymd') . '-' . Str::upper(Str::random(8)),
+                'customer_id' => $user->customer->id,
                 'subtotal' => $subtotal,
                 'tax' => $tax,
-                'total' => $total,
+                'shipping_cost' => $shippingCost,
+                'total' => $subtotal + $tax + $shippingCost,
+                'status' => 'menunggu_pembayaran',
+                'payment_method' => $data['payment_method'],
+                'courier' => $data['courier'],
+                'shipping_address' => "{$address->recipient_name} ({$address->phone}), {$address->address}, {$address->city}, {$address->province} {$address->postal_code}",
             ]);
 
-            foreach ($itemsData as $itemData) {
-                $transaction->items()->create([
-                    'product_id' => $itemData['product_id'],
-                    'price' => $itemData['price'],
-                    'quantity' => $itemData['quantity'],
-                    'subtotal' => $itemData['subtotal'],
-                ]);
+            $transaction->items()->createMany($items);
 
-                $itemData['product']->decrement('stock', $itemData['quantity']);
-            }
+            return $transaction;
+        });
 
-            DB::commit();
-
-            $transaction->load(['customer', 'items.product.category']);
-
-            return ApiResponse::success(
-                new TransactionResource($transaction),
-                'Transaction created successfully',
-                Response::HTTP_CREATED
-            );
-        } catch (Throwable $e) {
-            if (DB::transactionLevel() > 0) {
-                DB::rollBack();
-            }
-
-            Log::error('Failed to create transaction', [
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString(),
-            ]);
-
-            return ApiResponse::error(
-                message: 'Failed to create transaction',
-                status: Response::HTTP_INTERNAL_SERVER_ERROR
-            );
-        }
+        return $this->respond($transaction->load(self::RELATIONS), 'Order created', Response::HTTP_CREATED);
     }
 
-    /**
-     * Display the specified resource.
-     */
-    public function show(string $id)
+    // Pembayaran dummy
+    public function pay(Request $request, string $id)
     {
-        try {
-            $transaction = Transaction::with(['customer', 'items.product.category'])->find($id);
+        $transaction = $this->visibleTo($request)->find($id);
 
-            if (!$transaction) {
-                return ApiResponse::error(
-                    message: 'Transaction not found',
-                    status: Response::HTTP_NOT_FOUND
-                );
-            }
-
-            return ApiResponse::success(
-                new TransactionResource($transaction),
-                'Transaction details'
-            );
-        } catch (Throwable $e) {
-            Log::error('Failed to fetch transaction details', [
-                'transaction_id' => $id,
-                'error' => $e->getMessage(),
-            ]);
-
-            return ApiResponse::error(
-                message: 'Failed to retrieve transaction details',
-                status: Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+        if (!$transaction) {
+            return $this->notFound();
         }
+
+        $updated = Transaction::whereKey($id)->where('status', 'menunggu_pembayaran')
+            ->update(['status' => 'dibayar', 'paid_at' => now()]);
+
+        return $updated
+            ? $this->respond($transaction->fresh(self::RELATIONS), 'Payment successful')
+            : $this->conflict('Order cannot be paid');
     }
 
-    private function generateCode(): string
+    public function cancel(Request $request, string $id)
     {
-        do {
-            $code = 'TRX-' . now()->format('Ymd') . '-' . Str::upper(Str::random(6));
-        } while (Transaction::where('code', $code)->exists());
+        $transaction = $this->visibleTo($request)->find($id);
 
-        return $code;
+        if (!$transaction) {
+            return $this->notFound();
+        }
+
+        $cancelled = DB::transaction(function () use ($transaction) {
+            $updated = Transaction::whereKey($transaction->id)->where('status', 'menunggu_pembayaran')
+                ->update(['status' => 'dibatalkan']);
+
+            if ($updated) {
+                foreach ($transaction->items as $item) {
+                    Product::whereKey($item->product_id)->increment('stock', $item->quantity);
+                }
+            }
+
+            return $updated;
+        });
+
+        return $cancelled
+            ? $this->respond($transaction->fresh(self::RELATIONS), 'Order cancelled')
+            : $this->conflict('Order cannot be cancelled');
+    }
+
+    // Admin dan pekerja
+    public function updateStatus(Request $request, string $id)
+    {
+        $status = $request->validate(['status' => 'required|in:diproses,dikirim,selesai'])['status'];
+        $previous = ['diproses' => 'dibayar', 'dikirim' => 'diproses', 'selesai' => 'dikirim'][$status];
+
+        $transaction = Transaction::find($id);
+
+        if (!$transaction) {
+            return $this->notFound();
+        }
+
+        $updated = Transaction::whereKey($id)->where('status', $previous)->update(['status' => $status]);
+
+        return $updated
+            ? $this->respond($transaction->fresh(self::RELATIONS), 'Status updated')
+            : $this->conflict("Order must be '{$previous}' first");
+    }
+
+    // Customer hanya melihat miliknya sendiri
+    private function visibleTo(Request $request)
+    {
+        $user = $request->user();
+
+        return Transaction::query()->when(
+            $user->role === 'customer',
+            fn ($q) => $q->where('customer_id', $user->customer?->id)
+        );
+    }
+
+    private function respond(Transaction $transaction, string $message, int $status = Response::HTTP_OK)
+    {
+        return ApiResponse::success(new TransactionResource($transaction), $message, $status);
+    }
+
+    private function notFound()
+    {
+        return ApiResponse::error(message: 'Transaction not found', status: Response::HTTP_NOT_FOUND);
+    }
+
+    private function conflict(string $message)
+    {
+        return ApiResponse::error(message: $message, status: Response::HTTP_CONFLICT);
     }
 }
