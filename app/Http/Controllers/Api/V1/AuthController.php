@@ -31,7 +31,7 @@ class AuthController extends Controller
                 'token' => $token,
                 'user' => new UserResource($user)
             ],
-            'Login Successfull'
+            'Login successful'
         );
     }
 
@@ -51,7 +51,7 @@ class AuthController extends Controller
 
         return ApiResponse::success(
             null,
-            'Logout sucessfull'
+            'Logout successful'
         );
     }
 }

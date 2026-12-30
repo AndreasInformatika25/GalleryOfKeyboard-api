@@ -23,17 +23,16 @@ class ProductImageController extends Controller
             );
         }
 
-        if ($product->image) {
-            Storage::disk('public')->delete($product->image);
-        }
-
+        $oldImage = $product->image;
         $path = $request->file('image')->store('products', 'public');
         $product->update(['image' => $path]);
+
+        if ($oldImage) {
+            Storage::disk('public')->delete($oldImage);
+        }
+
         $product->load('category');
 
-        return ApiResponse::success(
-            new ProductResource($product),
-            'Product image uploaded'
-        );
-    }
+        return ApiResponse::success(new ProductResource($product), 'Product image uploaded');
+}
 }

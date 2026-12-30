@@ -23,16 +23,14 @@ class CustomerImageController extends Controller
             );
         }
 
-        if ($customer->image) {
-            Storage::disk('public')->delete($customer->image);
-        }
-
+        $oldImage = $customer->image;
         $path = $request->file('image')->store('customers', 'public');
         $customer->update(['image' => $path]);
 
-        return ApiResponse::success(
-            new CustomerResource($customer),
-            'Customer image uploaded'
-        );
+        if ($oldImage) {
+            Storage::disk('public')->delete($oldImage);
+        }
+
+        return ApiResponse::success(new CustomerResource($customer), 'Customer image uploaded');
     }
 }

@@ -100,16 +100,21 @@ class CustomerController extends Controller
             );
         }
 
-        if ($customer->image) {
-            Storage::disk('public')->delete($customer->image);
+        if ($customer->transactions()->exists()) {
+            return ApiResponse::error(
+                message: 'Customer cannot be deleted because they have transactions',
+                status: Response::HTTP_CONFLICT
+            );
         }
 
+        $image = $customer->image;
         $customer->delete();
 
-        return ApiResponse::success(
-            null,
-            'Customer deleted successfully'
-        );
+        if ($image) {
+            Storage::disk('public')->delete($image);
+        }
+
+        return ApiResponse::success(null, 'Customer deleted successfully');
     }
 
     public function options(GetCustomersRequest $request)

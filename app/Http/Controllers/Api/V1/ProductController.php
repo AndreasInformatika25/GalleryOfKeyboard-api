@@ -106,16 +106,21 @@ class ProductController extends Controller
             );
         }
 
-        if ($product->image) {
-            Storage::disk('public')->delete($product->image);
+        if ($product->transactionItems()->exists()) {
+            return ApiResponse::error(
+                message: 'Product cannot be deleted because it has transactions',
+                status: Response::HTTP_CONFLICT
+            );
         }
 
+        $image = $product->image;
         $product->delete();
 
-        return ApiResponse::success(
-            null,
-            'Product deleted successfully'
-        );
+        if ($image) {
+            Storage::disk('public')->delete($image);
+        }
+
+        return ApiResponse::success(null, 'Product deleted successfully');
     }
 
     public function options(GetProductsRequest $request)

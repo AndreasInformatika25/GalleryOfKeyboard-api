@@ -83,7 +83,7 @@ class ProductCategoryController extends Controller
 
         return ApiResponse::success(
             new ProductCategoryResource($category),
-            'Product category upddated successfuly'
+            'Product category updated successfully'
         );
     }
 
@@ -94,23 +94,28 @@ class ProductCategoryController extends Controller
     {
         $category = ProductCategory::find($id);
 
-        if(!$category) {
+        if (!$category) {
             return ApiResponse::error(
                 message: 'Product category not found',
                 status: Response::HTTP_NOT_FOUND
             );
         }
 
-        if($category->image) {
-            Storage::disk('public')->delete($category->image);
+        if ($category->products()->exists()) {
+            return ApiResponse::error(
+                message: 'Category cannot be deleted because it has products',
+                status: Response::HTTP_CONFLICT
+            );
         }
 
+        $image = $category->image;
         $category->delete();
 
-        return ApiResponse::success(
-            null,
-            'Product category deleted successfuly'
-        );
+        if ($image) {
+            Storage::disk('public')->delete($image);
+        }
+
+        return ApiResponse::success(null, 'Product categories list');
     }
 
     public function options(GetProductCategoriesRequest $request)
