@@ -64,4 +64,9 @@ class Product extends Model
             $this->update(['image' => $primary->image_path]);
         }
     }
+
+    public function transactionItems(): HasMany
+    {
+        return $this->hasMany(TransactionItem::class, 'product_id');
+    }
 }

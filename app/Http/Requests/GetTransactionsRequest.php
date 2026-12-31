@@ -26,7 +26,7 @@ class GetTransactionsRequest extends FormRequest
             'search' => 'nullable|string',
             'limit' => 'nullable|integer|min:1|max:100',
             'customer_id' => 'nullable|integer|exists:customers,id',
-            'status' => 'nullable|in:menunggu_pembayaran,dibayar,diproses,dikirim,selesai,dibatalkan',
+            'status' => 'nullable|in:menunggu_pembayaran,dibayar,diproses,dikirim,sampai,pengembalian_diajukan,dikembalikan,selesai,dibatalkan',
             'sort_by' => 'nullable|in:created_at,total',
             'sort_order' => 'nullable|in:asc,desc',
         ];

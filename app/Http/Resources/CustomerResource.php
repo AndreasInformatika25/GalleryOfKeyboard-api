@@ -19,7 +19,7 @@ class CustomerResource extends JsonResource
             'id' => $this->id,
             'image' => $this->image ? asset(Storage::url($this->image)) : null,
             'name' => $this->name,
-            'email' => $this->whenLoaded('user', fn () => $this->user->email),
+            'email' => $this->whenLoaded('user', fn () => $this->user?->email),
             'phone' => $this->whenHas('phone'),
             'created_at' => $this->whenHas('created_at'),
             'updated_at' => $this->whenHas('updated_at'),
