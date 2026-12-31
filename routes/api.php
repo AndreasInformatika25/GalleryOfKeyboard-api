@@ -35,6 +35,7 @@ Route::prefix('v1')->group(function () {
         Route::middleware('role:admin,pekerja')->group(function () {
             Route::patch('products/{id}/stock', [ProductController::class, 'updateStock']);
             Route::patch('transactions/{id}/status', [TransactionController::class, 'updateStatus']);
+            Route::post('transactions/{id}/return-decision', [TransactionController::class, 'decideReturn']);
         });
 
         // Khusus admin
@@ -49,6 +50,9 @@ Route::prefix('v1')->group(function () {
             Route::apiResource('customers', CustomerController::class);
             Route::apiResource('employees', EmployeeController::class);
             Route::get('dashboard', [DashboardController::class, 'index']);
+            Route::post('products/{id}/images', [ProductImageController::class, 'storeMany']);
+            Route::patch('products/{id}/images/{imageId}/primary', [ProductImageController::class, 'setPrimary']);
+            Route::delete('products/{id}/images/{imageId}', [ProductImageController::class, 'destroy']);
         });
 
         // Khusus customer
@@ -59,6 +63,8 @@ Route::prefix('v1')->group(function () {
             Route::post('transactions', [TransactionController::class, 'store']);
             Route::post('transactions/{id}/pay', [TransactionController::class, 'pay']);
             Route::post('transactions/{id}/cancel', [TransactionController::class, 'cancel']);
+            Route::post('transactions/{id}/complete', [TransactionController::class, 'complete']);
+            Route::post('transactions/{id}/return', [TransactionController::class, 'requestReturn']);
         });
     });
 });

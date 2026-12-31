@@ -31,6 +31,14 @@ class TransactionResource extends JsonResource
             'shipping_cost' => (float) $this->shipping_cost,
             'shipping_address' => $this->shipping_address,
             'paid_at' => $this->paid_at,
+            'delivered_at' => $this->delivered_at,
+            'auto_complete_at' => $this->auto_complete_at,
+            'completed_at' => $this->completed_at,
+            'return_reason' => $this->return_reason,
+            'return_requested_at' => $this->return_requested_at,
+            'return_note' => $this->return_note,
+            'returned_at' => $this->returned_at,
+            'return_images' => TransactionReturnImageResource::collection($this->whenLoaded('returnImages')),
         ];
     }
 }

@@ -20,6 +20,7 @@ class ProductResource extends JsonResource
             'product_category_id' => $this->whenHas('product_category_id'),
             'category' => new ProductCategoryResource($this->whenLoaded('category')),
             'image' => $this->image ? asset(Storage::url($this->image)) : null,
+            'images' => ProductImageResource::collection($this->whenLoaded('images')),
             'name' => $this->name,
             'price' => (float)(string)$this->price,
             'stock' => $this->stock,

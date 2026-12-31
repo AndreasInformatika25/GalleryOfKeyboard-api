@@ -14,7 +14,19 @@ class Transaction extends Model
         'subtotal',
         'tax',
         'total',
-        'status', 'payment_method', 'courier', 'shipping_cost', 'shipping_address', 'paid_at',
+        'status',
+        'payment_method',
+        'courier',
+        'shipping_cost',
+        'shipping_address',
+        'paid_at',
+        'delivered_at',
+        'auto_complete_at',
+        'completed_at',
+        'return_reason',
+        'return_requested_at',
+        'return_note',
+        'returned_at',
     ];
 
     protected function casts(): array
@@ -25,6 +37,11 @@ class Transaction extends Model
             'total' => 'decimal:2',
             'shipping_cost' => 'decimal:2',
             'paid_at' => 'datetime',
+            'delivered_at' => 'datetime',
+            'auto_complete_at' => 'datetime',
+            'completed_at' => 'datetime',
+            'return_requested_at' => 'datetime',
+            'returned_at' => 'datetime',
         ];
     }
 
@@ -49,5 +66,10 @@ class Transaction extends Model
                     });
             });
         });
+    }
+
+    public function returnImages(): HasMany
+    {
+        return $this->hasMany(TransactionReturnImage::class, 'transaction_id');
     }
 }

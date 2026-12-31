@@ -15,11 +15,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
+use App\Http\Requests\RequestReturnRequest;
+use App\Http\Requests\ReturnDecisionRequest;
+use Illuminate\Support\Facades\Storage;
 
 class TransactionController extends Controller
 {
     private const TAX_RATE = 0.10;
-    private const RELATIONS = ['customer', 'items.product.category'];
+    private const RELATIONS = ['customer', 'items.product.category', 'returnImages'];
 
     public function index(GetTransactionsRequest $request)
     {
@@ -142,8 +145,12 @@ class TransactionController extends Controller
     // Admin dan pekerja
     public function updateStatus(Request $request, string $id)
     {
-        $status = $request->validate(['status' => 'required|in:diproses,dikirim,selesai'])['status'];
-        $previous = ['diproses' => 'dibayar', 'dikirim' => 'diproses', 'selesai' => 'dikirim'][$status];
+        $status = $request->validate(['status' => 'required|in:diproses,dikirim,sampai'])['status'];
+        $previous = [
+            'diproses' => 'dibayar',
+            'dikirim' => 'diproses',
+            'sampai' => 'dikirim',
+        ][$status];
 
         $transaction = Transaction::find($id);
 
@@ -151,7 +158,14 @@ class TransactionController extends Controller
             return $this->notFound();
         }
 
-        $updated = Transaction::whereKey($id)->where('status', $previous)->update(['status' => $status]);
+        $payload = ['status' => $status];
+        if ($status === 'sampai') {
+            $deliveredAt = now();
+            $payload['delivered_at'] = $deliveredAt;
+            $payload['auto_complete_at'] = $deliveredAt->copy()->addDays(3);
+        }
+
+        $updated = Transaction::whereKey($id)->where('status', $previous)->update($payload);
 
         return $updated
             ? $this->respond($transaction->fresh(self::RELATIONS), 'Status updated')
@@ -182,5 +196,126 @@ class TransactionController extends Controller
     private function conflict(string $message)
     {
         return ApiResponse::error(message: $message, status: Response::HTTP_CONFLICT);
+    }
+
+    // Customer: konfirmasi pesanan selesai
+    public function complete(Request $request, string $id)
+    {
+        $transaction = $this->visibleTo($request)->find($id);
+
+        if (!$transaction) {
+            return $this->notFound();
+        }
+
+        $updated = Transaction::whereKey($id)
+            ->where('status', 'sampai')
+            ->update([
+                'status' => 'selesai',
+                'completed_at' => now(),
+                'auto_complete_at' => null,
+            ]);
+
+        return $updated
+            ? $this->respond($transaction->fresh(self::RELATIONS), 'Order completed')
+            : $this->conflict('Only delivered orders can be completed');
+    }
+
+    // Customer: ajukan pengembalian barang + 1–5 foto bukti
+    public function requestReturn(RequestReturnRequest $request, string $id)
+    {
+        $transaction = $this->visibleTo($request)->find($id);
+
+        if (!$transaction) {
+            return $this->notFound();
+        }
+
+        $data = $request->validated();
+        $storedPaths = [];
+
+        try {
+            $ok = DB::transaction(function () use ($transaction, $data, $request, &$storedPaths) {
+                $locked = Transaction::whereKey($transaction->id)->lockForUpdate()->first();
+
+                if (!$locked || $locked->status !== 'sampai') {
+                    return false;
+                }
+
+                foreach ($request->file('images', []) as $file) {
+                    $path = $file->store('transaction_returns', 'public');
+                    $storedPaths[] = $path;
+                    $locked->returnImages()->create(['image_path' => $path]);
+                }
+
+                $locked->update([
+                    'status' => 'pengembalian_diajukan',
+                    'return_reason' => $data['return_reason'],
+                    'return_requested_at' => now(),
+                    'auto_complete_at' => null,
+                ]);
+
+                return true;
+            });
+        } catch (\Throwable $e) {
+            foreach ($storedPaths as $path) {
+                Storage::disk('public')->delete($path);
+            }
+            throw $e;
+        }
+
+        if (!$ok) {
+            foreach ($storedPaths as $path) {
+                Storage::disk('public')->delete($path);
+            }
+            return $this->conflict('Return can only be requested for delivered orders');
+        }
+
+        return $this->respond($transaction->fresh(self::RELATIONS), 'Return requested');
+    }
+
+    // Admin dan pekerja: setujui (opsi restock) atau tolak (tutup ke 'selesai')
+    public function decideReturn(ReturnDecisionRequest $request, string $id)
+    {
+        $transaction = Transaction::find($id);
+
+        if (!$transaction) {
+            return $this->notFound();
+        }
+
+        $data = $request->validated();
+        $restock = $request->boolean('restock');
+
+        $ok = DB::transaction(function () use ($transaction, $data, $restock) {
+            $locked = Transaction::whereKey($transaction->id)->lockForUpdate()->first();
+
+            if (!$locked || $locked->status !== 'pengembalian_diajukan') {
+                return false;
+            }
+
+            if ($data['action'] === 'approve') {
+                $locked->update([
+                    'status' => 'dikembalikan',
+                    'return_note' => $data['return_note'] ?? null,
+                    'returned_at' => now(),
+                ]);
+
+                if ($restock) {
+                    foreach ($locked->items as $item) {
+                        Product::whereKey($item->product_id)->increment('stock', $item->quantity);
+                    }
+                }
+            } else {
+                $locked->update([
+                    'status' => 'selesai',
+                    'return_note' => $data['return_note'],
+                    'completed_at' => now(),
+                ]);
+            }
+
+            return true;
+        });
+
+        return $ok
+            ? $this->respond($transaction->fresh(self::RELATIONS), 'Return decision saved')
+            : $this->conflict('No pending return request for this order');
     }
 }

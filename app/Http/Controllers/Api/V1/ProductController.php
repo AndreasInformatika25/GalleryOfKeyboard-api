@@ -21,7 +21,7 @@ class ProductController extends Controller
      */
     public function index(GetProductsRequest $request)
     {
-        $products = Product::with('category')
+        $products = Product::with(['category', 'images'])
             ->search($request->search)
             ->when($request->product_category_id, fn ($q, $id) => $q->where('product_category_id', $id))
             ->when($request->filled('min_price'), fn ($q) => $q->where('price', '>=', $request->min_price))
@@ -42,7 +42,7 @@ class ProductController extends Controller
     public function store(StoreProductRequest $request)
     {
         $product = Product::create($request->validated());
-        $product->load('category');
+        $product->load(['category', 'images']);
 
         return ApiResponse::success(
             new ProductResource($product),
@@ -56,7 +56,7 @@ class ProductController extends Controller
      */
     public function show(string $id)
     {
-        $product = Product::with('category')->find($id);
+        $product = Product::with(['category', 'images'])->find($id);
 
         if (!$product) {
             return ApiResponse::error(
@@ -86,7 +86,7 @@ class ProductController extends Controller
         }
 
         $product->update($request->validated());
-        $product->load('category');
+        $product->load(['category', 'images']);
 
         return ApiResponse::success(
             new ProductResource($product),
@@ -115,11 +115,14 @@ class ProductController extends Controller
             );
         }
 
-        $image = $product->image;
+        $imagePaths = $product->images()->pluck('image_path')->all();
+        if ($product->image) {
+            $imagePaths[] = $product->image;
+        }
         $product->delete();
 
-        if ($image) {
-            Storage::disk('public')->delete($image);
+        foreach (array_unique($imagePaths) as $path) {
+            Storage::disk('public')->delete($path);
         }
 
         return ApiResponse::success(null, 'Product deleted successfully');
@@ -150,7 +153,7 @@ class ProductController extends Controller
         }
 
         $product->update($request->validated());
-        $product->load('category');
+        $product->load(['category', 'images']);
 
         return ApiResponse::success(new ProductResource($product), 'Stock updated successfully');
     }
