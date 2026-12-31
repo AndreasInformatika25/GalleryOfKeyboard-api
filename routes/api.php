@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AddressController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CustomerController;
 use App\Http\Controllers\Api\V1\CustomerImageController;
+use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\EmployeeController;
 use App\Http\Controllers\Api\V1\ProductCategoryController;
 use App\Http\Controllers\Api\V1\ProductCategoryImageController;
@@ -11,21 +12,23 @@ use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\ProductImageController;
 use App\Http\Controllers\Api\V1\TransactionController;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Api\V1\DashboardController;
 
 Route::prefix('v1')->group(function () {
+    // Public: Auth
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:5,1');
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
+
+    // Public: Baca katalog (etalse bisa dilihat sebelum login)
+    Route::get('product-categories/options', [ProductCategoryController::class, 'options']);
+    Route::apiResource('product-categories', ProductCategoryController::class)->only(['index', 'show']);
+    Route::get('products/options', [ProductController::class, 'options']);
+    Route::apiResource('products', ProductController::class)->only(['index', 'show']);
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
         Route::post('/logout', [AuthController::class, 'logout']);
 
-        // Semua role
-        Route::get('product-categories/options', [ProductCategoryController::class, 'options']);
-        Route::apiResource('product-categories', ProductCategoryController::class)->only(['index', 'show']);
-        Route::get('products/options', [ProductController::class, 'options']);
-        Route::apiResource('products', ProductController::class)->only(['index', 'show']);
+        // Semua role yang sudah login
         Route::apiResource('transactions', TransactionController::class)->only(['index', 'show']);
 
         // Admin dan pekerja
