@@ -22,6 +22,7 @@ class ProductResource extends JsonResource
             'image' => $this->image ? asset(Storage::url($this->image)) : null,
             'images' => ProductImageResource::collection($this->whenLoaded('images')),
             'name' => $this->name,
+            'description' => $this->description,
             'price' => (float)(string)$this->price,
             'stock' => $this->stock,
             'created_at' => $this->whenHas('created_at'),

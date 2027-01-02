@@ -7,12 +7,12 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\GetProductsRequest;
 use App\Http\Requests\StoreProductRequest;
 use App\Http\Requests\UpdateProductRequest;
+use App\Http\Requests\UpdateStockRequest;
 use App\Http\Resources\PaginatedResource;
 use App\Http\Resources\ProductResource;
 use App\Models\Product;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\Response;
-use App\Http\Requests\UpdateStockRequest;
 
 class ProductController extends Controller
 {
@@ -41,7 +41,9 @@ class ProductController extends Controller
      */
     public function store(StoreProductRequest $request)
     {
-        $product = Product::create($request->validated());
+        $data = $this->normalizeDescription($request->validated());
+
+        $product = Product::create($data);
         $product->load(['category', 'images']);
 
         return ApiResponse::success(
@@ -85,7 +87,9 @@ class ProductController extends Controller
             );
         }
 
-        $product->update($request->validated());
+        $data = $this->normalizeDescription($request->validated());
+
+        $product->update($data);
         $product->load(['category', 'images']);
 
         return ApiResponse::success(
@@ -156,5 +160,19 @@ class ProductController extends Controller
         $product->load(['category', 'images']);
 
         return ApiResponse::success(new ProductResource($product), 'Stock updated successfully');
+    }
+
+    /**
+     * Rapikan line ending ke LF (\n) tanpa menghapus enter di dalam teks.
+     */
+    private function normalizeDescription(array $data): array
+    {
+        if (array_key_exists('description', $data) && is_string($data['description'])) {
+            $normalized = str_replace(["\r\n", "\r"], "\n", $data['description']);
+            $trimmed = trim($normalized);
+            $data['description'] = $trimmed === '' ? null : $trimmed;
+        }
+
+        return $data;
     }
 }

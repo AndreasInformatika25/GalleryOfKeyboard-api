@@ -3,25 +3,20 @@
 namespace Database\Seeders;
 
 use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
 
 class UserSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
         User::updateOrCreate(
             ['email' => 'admin@admin.com'],
-            ['name' => 'Admin', 'password' => Hash::make('password'), 'role' => 'admin']
+            ['name' => 'Admin', 'password' => 'password', 'role' => 'admin']
         );
 
         User::updateOrCreate(
             ['email' => 'pekerja@toko.com'],
-            ['name' => 'Pekerja', 'password' => Hash::make('password'), 'role' => 'pekerja']
+            ['name' => 'Pekerja', 'password' => 'password', 'role' => 'pekerja']
         );
     }
 }
